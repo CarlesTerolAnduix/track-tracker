@@ -6,10 +6,15 @@ resource "aws_dynamodb_table" "track_tracker" {
   name         = "track-tracker"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "track_id"
-  range_key    = "label"
+  range_key    = "date#label"
 
   attribute {
     name = "track_id"
+    type = "S"
+  }
+
+  attribute {
+    name = "date#label"
     type = "S"
   }
 
@@ -23,9 +28,9 @@ resource "aws_dynamodb_table" "track_tracker" {
     type = "S"
   }
 
-  # Constant value "SENT" on every item. Partition key of gsi_by_sent_date
+  # Signed, Pending, Declined. Lambda gives default value "Pending". See function validate() in lambda function.
   attribute {
-    name = "record_type"
+    name = "status"
     type = "S"
   }
 
@@ -48,12 +53,12 @@ resource "aws_dynamodb_table" "track_tracker" {
 
   # Query: all sends in a date range, any label.
   global_secondary_index {
-    name            = "gsi_by_sent_date"
+    name            = "gsi_by_status"
     projection_type = "ALL"
 
     # Partition key: always "SENT". Required because Query cannot start from a date range.
     key_schema {
-      attribute_name = "record_type"
+      attribute_name = "status"
       key_type       = "HASH"
     }
 

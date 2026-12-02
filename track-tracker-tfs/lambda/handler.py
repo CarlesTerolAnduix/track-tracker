@@ -11,7 +11,11 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 TABLE_NAME = os.environ["TABLE_NAME"]
-ALLOWED_STATUS = {"pending", "signed", "declined"}
+ALLOWED_STATUS = {
+    "pending": "Pending",
+    "signed": "Signed",
+    "declined": "Declined",
+}
 REQUIRED_FIELDS = ("track_id", "label", "sent_date")
 
 table = boto3.resource("dynamodb").Table(TABLE_NAME)
@@ -72,16 +76,14 @@ def validate(payload):
     except ValueError as exc:
         raise ValidationError("sent_date must be ISO-8601, e.g. 2026-10-16T14:32:00Z") from exc
 
-    record_type = payload.get("record_type", "SENT")
-    if record_type != "SENT":
-        raise ValidationError('record_type must be "SENT"')
-    item["record_type"] = "SENT"
+    # Table sort key: one item per track, send time, and label.
+    item["date#label"] = f"{item['sent_date']}#{item['label']}"
 
-    if "status" in payload and payload["status"] is not None:
-        status = payload["status"]
-        if status not in ALLOWED_STATUS:
-            raise ValidationError("status must be pending, signed, or declined")
-        item["status"] = status
+    # gsi_by_status partition key. Omitted status defaults to Pending.
+    status = payload.get("status", "Pending")
+    if not isinstance(status, str) or status.strip().lower() not in ALLOWED_STATUS:
+        raise ValidationError("status must be Pending, Signed, or Declined")
+    item["status"] = ALLOWED_STATUS[status.strip().lower()]
 
     for optional in ("response", "track_name"):
         if optional in payload and payload[optional] is not None:
