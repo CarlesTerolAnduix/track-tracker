@@ -3,6 +3,21 @@ resource "aws_apigatewayv2_api" "track_tracker" {
   protocol_type = "HTTP"
 }
 
+# Built-in JWT validation: signature (pool's public keys), expiry, issuer and audience. No code to run.
+resource "aws_apigatewayv2_authorizer" "cognito" {
+  api_id           = aws_apigatewayv2_api.track_tracker.id
+  name             = "track-tracker-cognito"
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+
+  jwt_configuration {
+    # Only tokens issued for our app client (aud claim in ID tokens, client_id claim in access tokens).
+    audience = [aws_cognito_user_pool_client.api.id]
+    # Must match the iss claim exactly: https://cognito-idp.<region>.amazonaws.com/<pool_id>
+    issuer = "https://${aws_cognito_user_pool.track_tracker.endpoint}"
+  }
+}
+
 resource "aws_apigatewayv2_integration" "put_sent" {
   api_id                 = aws_apigatewayv2_api.track_tracker.id
   integration_type       = "AWS_PROXY"
@@ -15,6 +30,9 @@ resource "aws_apigatewayv2_route" "put_sent" {
   api_id    = aws_apigatewayv2_api.track_tracker.id
   route_key = "POST /sents"
   target    = "integrations/${aws_apigatewayv2_integration.put_sent.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 resource "aws_apigatewayv2_stage" "default" {
